@@ -9,40 +9,46 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import '../../firebase_options.dart';
 
-// Initialize the persistent background service (called once at app startup in main)
+// Initialize the persistent background service (called once after app renders)
 Future<void> initBackgroundNotificationService() async {
-  final service = FlutterBackgroundService();
+  if (kIsWeb) return;
 
-  // Create channel for persistent service notification
-  const AndroidNotificationChannel serviceChannel = AndroidNotificationChannel(
-    'omastro_bg_service',
-    'OmAstro Background Service',
-    description: 'Keeps call and chat notifications active',
-    importance: Importance.min, // Low importance so it runs quietly
-  );
+  try {
+    final service = FlutterBackgroundService();
 
-  final localNotifications = FlutterLocalNotificationsPlugin();
-  await localNotifications
-      .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
-      ?.createNotificationChannel(serviceChannel);
+    // Create channel for persistent service notification
+    const AndroidNotificationChannel serviceChannel = AndroidNotificationChannel(
+      'omastro_bg_service',
+      'Rudra Cosmos Background Service',
+      description: 'Keeps call and chat notifications active',
+      importance: Importance.min, // Low importance so it runs quietly
+    );
 
-  await service.configure(
-    androidConfiguration: AndroidConfiguration(
-      onStart: onServiceStart,
-      autoStart: true, // Auto starts/restarts when app is killed/booted
-      isForegroundMode: true,
-      notificationChannelId: 'omastro_bg_service',
-      initialNotificationTitle: 'OmAstro Live Sync',
-      initialNotificationContent: 'Active in background...',
-      foregroundServiceNotificationId: 999,
-    ),
-    iosConfiguration: IosConfiguration(
-      autoStart: true,
-      onForeground: onServiceStart,
-    ),
-  );
+    final localNotifications = FlutterLocalNotificationsPlugin();
+    await localNotifications
+        .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+        ?.createNotificationChannel(serviceChannel);
 
-  await service.startService();
+    await service.configure(
+      androidConfiguration: AndroidConfiguration(
+        onStart: onServiceStart,
+        autoStart: true, // Auto starts/restarts when app is killed/booted
+        isForegroundMode: true,
+        notificationChannelId: 'omastro_bg_service',
+        initialNotificationTitle: 'Rudra Cosmos Live Sync',
+        initialNotificationContent: 'Active in background...',
+        foregroundServiceNotificationId: 999,
+      ),
+      iosConfiguration: IosConfiguration(
+        autoStart: true,
+        onForeground: onServiceStart,
+      ),
+    );
+
+    await service.startService();
+  } catch (e) {
+    debugPrint('[BackgroundService] Failed to start background service: $e');
+  }
 }
 
 // Runs in a separate isolate (even when app is terminated)

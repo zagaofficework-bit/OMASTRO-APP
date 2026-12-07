@@ -73,14 +73,14 @@ class AppTopBar extends StatelessWidget {
                           ),
                           children: const [
                             TextSpan(
-                              text: 'Om ',
+                              text: 'Rudra ',
                               style: TextStyle(
                                 fontFamily: 'serif',
                                 color: AppColors.textPrimary,
                               ),
                             ),
                             TextSpan(
-                              text: 'Astro',
+                              text: 'Cosmos',
                               style: TextStyle(
                                 fontFamily: 'serif',
                                 color: Color(0xffD4A437),

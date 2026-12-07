@@ -11,14 +11,17 @@ class AstrologerOnboardingPage extends StatefulWidget {
   const AstrologerOnboardingPage({super.key});
 
   @override
-  State<AstrologerOnboardingPage> createState() => _AstrologerOnboardingPageState();
+  State<AstrologerOnboardingPage> createState() =>
+      _AstrologerOnboardingPageState();
 }
 
 class _AstrologerOnboardingPageState extends State<AstrologerOnboardingPage> {
   final _formKey = GlobalKey<FormState>();
+
   final _nameController = TextEditingController();
   final _bioController = TextEditingController();
   final _experienceController = TextEditingController();
+
   final _chatRateController = TextEditingController(text: '5');
   final _callRateController = TextEditingController(text: '10');
   final _videoRateController = TextEditingController(text: '15');
@@ -26,9 +29,26 @@ class _AstrologerOnboardingPageState extends State<AstrologerOnboardingPage> {
   List<String> _selectedLanguages = [];
   List<String> _selectedSkills = [];
   List<String> _selectedCategories = [];
+
   bool _isSubmitting = false;
 
-  static const _allLanguages = ['Hindi', 'English', 'Tamil', 'Telugu', 'Bengali', 'Marathi', 'Gujarati', 'Kannada', 'Malayalam', 'Punjabi'];
+  // Preserve the astrologer's identity throughout onboarding.
+  String? _astrologerId;
+  String? _firebaseUid;
+
+  static const _allLanguages = [
+    'Hindi',
+    'English',
+    'Tamil',
+    'Telugu',
+    'Bengali',
+    'Marathi',
+    'Gujarati',
+    'Kannada',
+    'Malayalam',
+    'Punjabi',
+  ];
+
   static const _allSkills = [
     'Vedic Astrology',
     'Face Reading',
@@ -43,6 +63,7 @@ class _AstrologerOnboardingPageState extends State<AstrologerOnboardingPage> {
     'Reiki',
     'Feng Shui',
   ];
+
   static const _allCategories = [
     'Vedic',
     'Face Reading',
@@ -65,6 +86,32 @@ class _AstrologerOnboardingPageState extends State<AstrologerOnboardingPage> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+
+    // Capture the session immediately when the onboarding page opens.
+    final authState = globalAuthBloc.state;
+
+    if (authState is AstrologerOnboardingRequired) {
+      _astrologerId = authState.astrologerId;
+      _firebaseUid = authState.firebaseUid;
+
+      if (authState.name.isNotEmpty) {
+        _nameController.text = authState.name;
+      }
+
+      debugPrint('[Onboarding] Astrologer ID captured: $_astrologerId');
+      debugPrint('[Onboarding] Firebase UID captured successfully');
+    } else {
+      debugPrint(
+        '[Onboarding] WARNING: Page opened without '
+        'AstrologerOnboardingRequired state. '
+        'Current state: ${authState.runtimeType}',
+      );
+    }
+  }
+
+  @override
   void dispose() {
     _nameController.dispose();
     _bioController.dispose();
@@ -72,6 +119,7 @@ class _AstrologerOnboardingPageState extends State<AstrologerOnboardingPage> {
     _chatRateController.dispose();
     _callRateController.dispose();
     _videoRateController.dispose();
+
     super.dispose();
   }
 
@@ -103,7 +151,6 @@ class _AstrologerOnboardingPageState extends State<AstrologerOnboardingPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Header
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -119,22 +166,44 @@ class _AstrologerOnboardingPageState extends State<AstrologerOnboardingPage> {
                     SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        'Fill in your details and set your consulting rates to start receiving clients.',
-                        style: TextStyle(fontSize: 13, color: Colors.black54, height: 1.4),
+                        'Fill in your details and set your consulting rates '
+                        'to start receiving clients.',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: Colors.black54,
+                          height: 1.4,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
+
               const SizedBox(height: 24),
 
-              // ── Personal Details Section ──
               _sectionHeader('Personal Details', Icons.person_outline),
+
               const SizedBox(height: 12),
-              _buildTextField(_nameController, 'Full Name', Icons.badge_outlined, isRequired: true),
+
+              _buildTextField(
+                _nameController,
+                'Full Name',
+                Icons.badge_outlined,
+                isRequired: true,
+              ),
+
               const SizedBox(height: 14),
-              _buildTextField(_bioController, 'Bio / About You', Icons.description_outlined, maxLines: 3, isRequired: true),
+
+              _buildTextField(
+                _bioController,
+                'Bio / About You',
+                Icons.description_outlined,
+                maxLines: 3,
+                isRequired: true,
+              ),
+
               const SizedBox(height: 14),
+
               _buildTextField(
                 _experienceController,
                 'Experience (Years)',
@@ -142,58 +211,96 @@ class _AstrologerOnboardingPageState extends State<AstrologerOnboardingPage> {
                 keyboardType: TextInputType.number,
                 isRequired: true,
               ),
+
               const SizedBox(height: 24),
 
-              // ── Languages ──
               _sectionHeader('Languages You Speak', Icons.language),
+
               const SizedBox(height: 12),
+
               _buildChipSelector(
                 items: _allLanguages,
                 selected: _selectedLanguages,
-                onChanged: (val) => setState(() => _selectedLanguages = val),
+                onChanged: (val) {
+                  setState(() => _selectedLanguages = val);
+                },
               ),
+
               const SizedBox(height: 24),
 
-              // ── Skills ──
               _sectionHeader('Your Skills', Icons.psychology_outlined),
+
               const SizedBox(height: 12),
+
               _buildChipSelector(
                 items: _allSkills,
                 selected: _selectedSkills,
-                onChanged: (val) => setState(() => _selectedSkills = val),
+                onChanged: (val) {
+                  setState(() => _selectedSkills = val);
+                },
               ),
+
               const SizedBox(height: 24),
 
-              // ── Categories ──
-              _sectionHeader('Consultation Categories', Icons.category_outlined),
+              _sectionHeader(
+                'Consultation Categories',
+                Icons.category_outlined,
+              ),
+
               const SizedBox(height: 12),
+
               _buildChipSelector(
                 items: _allCategories,
                 selected: _selectedCategories,
-                onChanged: (val) => setState(() => _selectedCategories = val),
+                onChanged: (val) {
+                  setState(() => _selectedCategories = val);
+                },
               ),
+
               const SizedBox(height: 28),
 
-              // ── Consulting Rates Section ──
               _sectionHeader('Set Your Consulting Rates', Icons.currency_rupee),
+
               const SizedBox(height: 6),
+
               const Text(
-                'These rates will be displayed to users when they connect with you.',
+                'These rates will be displayed to users when they '
+                'connect with you.',
                 style: TextStyle(fontSize: 12, color: Colors.grey),
               ),
+
               const SizedBox(height: 16),
+
               Row(
                 children: [
-                  Expanded(child: _buildRateField(_chatRateController, '💬 Chat', '₹/msg')),
+                  Expanded(
+                    child: _buildRateField(
+                      _chatRateController,
+                      '💬 Chat',
+                      '₹/msg',
+                    ),
+                  ),
                   const SizedBox(width: 12),
-                  Expanded(child: _buildRateField(_callRateController, '📞 Call', '₹/min')),
+                  Expanded(
+                    child: _buildRateField(
+                      _callRateController,
+                      '📞 Call',
+                      '₹/min',
+                    ),
+                  ),
                   const SizedBox(width: 12),
-                  Expanded(child: _buildRateField(_videoRateController, '🎥 Video', '₹/min')),
+                  Expanded(
+                    child: _buildRateField(
+                      _videoRateController,
+                      '🎥 Video',
+                      '₹/min',
+                    ),
+                  ),
                 ],
               ),
+
               const SizedBox(height: 36),
 
-              // ── Submit Button ──
               SizedBox(
                 height: 56,
                 child: ElevatedButton(
@@ -210,7 +317,10 @@ class _AstrologerOnboardingPageState extends State<AstrologerOnboardingPage> {
                       ? const SizedBox(
                           height: 22,
                           width: 22,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black54),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.black54,
+                          ),
                         )
                       : const Text(
                           'Complete Profile & Start',
@@ -222,6 +332,7 @@ class _AstrologerOnboardingPageState extends State<AstrologerOnboardingPage> {
                         ),
                 ),
               ),
+
               const SizedBox(height: 32),
             ],
           ),
@@ -260,7 +371,9 @@ class _AstrologerOnboardingPageState extends State<AstrologerOnboardingPage> {
       maxLines: maxLines,
       keyboardType: keyboardType,
       validator: isRequired
-          ? (val) => (val == null || val.trim().isEmpty) ? 'Required' : null
+          ? (val) {
+              return (val == null || val.trim().isEmpty) ? 'Required' : null;
+            }
           : null,
       decoration: InputDecoration(
         labelText: label,
@@ -268,7 +381,10 @@ class _AstrologerOnboardingPageState extends State<AstrologerOnboardingPage> {
         prefixIcon: Icon(icon, color: Colors.black54, size: 20),
         filled: true,
         fillColor: Colors.white,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 16,
+        ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
           borderSide: const BorderSide(color: Color(0xFFEFEFEF), width: 1.5),
@@ -289,19 +405,35 @@ class _AstrologerOnboardingPageState extends State<AstrologerOnboardingPage> {
     );
   }
 
-  Widget _buildRateField(TextEditingController controller, String label, String suffix) {
+  Widget _buildRateField(
+    TextEditingController controller,
+    String label,
+    String suffix,
+  ) {
     return Column(
       children: [
-        Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+        ),
+
         const SizedBox(height: 8),
+
         TextFormField(
           controller: controller,
           keyboardType: TextInputType.number,
           textAlign: TextAlign.center,
           validator: (val) {
-            if (val == null || val.isEmpty) return 'Required';
+            if (val == null || val.isEmpty) {
+              return 'Required';
+            }
+
             final n = double.tryParse(val);
-            if (n == null || n <= 0) return 'Invalid';
+
+            if (n == null || n <= 0) {
+              return 'Invalid';
+            }
+
             return null;
           },
           decoration: InputDecoration(
@@ -309,14 +441,23 @@ class _AstrologerOnboardingPageState extends State<AstrologerOnboardingPage> {
             suffixStyle: const TextStyle(fontSize: 12, color: Colors.grey),
             filled: true,
             fillColor: Colors.white,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 14,
+            ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(color: Color(0xFFEFEFEF), width: 1.5),
+              borderSide: const BorderSide(
+                color: Color(0xFFEFEFEF),
+                width: 1.5,
+              ),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(color: Color(0xFFE5C693), width: 1.5),
+              borderSide: const BorderSide(
+                color: Color(0xFFE5C693),
+                width: 1.5,
+              ),
             ),
             errorBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(14),
@@ -342,6 +483,7 @@ class _AstrologerOnboardingPageState extends State<AstrologerOnboardingPage> {
       runSpacing: 8,
       children: items.map((item) {
         final isSelected = selected.contains(item);
+
         return FilterChip(
           label: Text(
             item,
@@ -355,13 +497,23 @@ class _AstrologerOnboardingPageState extends State<AstrologerOnboardingPage> {
           selectedColor: const Color(0xFFD4AF37),
           backgroundColor: Colors.white,
           side: BorderSide(
-            color: isSelected ? const Color(0xFFD4AF37) : const Color(0xFFEFEFEF),
+            color: isSelected
+                ? const Color(0xFFD4AF37)
+                : const Color(0xFFEFEFEF),
           ),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
           checkmarkColor: Colors.white,
           onSelected: (val) {
             final newList = List<String>.from(selected);
-            val ? newList.add(item) : newList.remove(item);
+
+            if (val) {
+              newList.add(item);
+            } else {
+              newList.remove(item);
+            }
+
             onChanged(newList);
           },
         );
@@ -370,7 +522,9 @@ class _AstrologerOnboardingPageState extends State<AstrologerOnboardingPage> {
   }
 
   Future<void> _submitOnboarding() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (!_formKey.currentState!.validate()) {
+      return;
+    }
 
     if (_selectedLanguages.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -378,12 +532,14 @@ class _AstrologerOnboardingPageState extends State<AstrologerOnboardingPage> {
       );
       return;
     }
+
     if (_selectedSkills.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please select at least one skill')),
       );
       return;
     }
+
     if (_selectedCategories.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please select at least one category')),
@@ -394,25 +550,35 @@ class _AstrologerOnboardingPageState extends State<AstrologerOnboardingPage> {
     setState(() => _isSubmitting = true);
 
     try {
-      final authState = globalAuthBloc.state;
-      String? astrologerId;
-      String astroName = _nameController.text.trim();
+      // Use the identity captured when this page was opened.
+      // Do not depend on the current BLoC state at submit time.
+      final String? astrologerId = _astrologerId;
+      final String? firebaseUid = _firebaseUid;
 
-      if (authState is AstrologerOnboardingRequired) {
-        astrologerId = authState.astrologerId;
+      if (astrologerId == null ||
+          astrologerId.isEmpty ||
+          firebaseUid == null ||
+          firebaseUid.isEmpty) {
+        throw Exception(
+          'Astrologer session details are missing. '
+          'Please sign in again.',
+        );
       }
 
-      if (astrologerId == null) {
-        throw Exception('Astrologer ID not found in auth state');
-      }
+      final String astroName = _nameController.text.trim();
 
       final chatRate = double.parse(_chatRateController.text.trim());
+
       final callRate = double.parse(_callRateController.text.trim());
+
       final videoRate = double.parse(_videoRateController.text.trim());
+
       final experience = int.tryParse(_experienceController.text.trim()) ?? 0;
 
-      // Update Supabase astrologers table
-      await Supabase.instance.client
+      debugPrint('[Onboarding] Updating astrologer: $astrologerId');
+
+      // Update the astrologer profile in Supabase.
+      final response = await Supabase.instance.client
           .from('astrologers')
           .update({
             'name': astroName,
@@ -424,47 +590,63 @@ class _AstrologerOnboardingPageState extends State<AstrologerOnboardingPage> {
             'chat_rate': chatRate,
             'call_rate': callRate,
             'video_rate': videoRate,
-            'price_per_minute': callRate, // Legacy field, use call_rate
-            'is_online': true, // Go online immediately!
+            'price_per_minute': callRate,
+            'is_online': true,
           })
-          .eq('id', astrologerId);
+          .eq('id', astrologerId)
+          .select('id');
 
-      // Set online presence in Firestore as well
-      final firebaseUid = authState is AstrologerOnboardingRequired ? authState.firebaseUid : '';
-      if (firebaseUid.isNotEmpty) {
-        try {
-          await PresenceService().setPresence(
-            firebaseUid: firebaseUid,
-            astrologerId: astrologerId,
-            isOnline: true,
-          );
-        } catch (e) {
-          debugPrint('[Onboarding] Error setting presence: $e');
-        }
+      if (response.isEmpty) {
+        throw Exception(
+          'No astrologer record was updated. '
+          'Please check your Supabase permissions and astrologer ID.',
+        );
       }
 
-      // Synchronize this newly onboarded astrologer to Firestore immediately
-      FirestoreSyncHelper.syncAstrologersToFirestore();
+      debugPrint('[Onboarding] Supabase profile update completed');
 
-      // Transition to authenticated astrologer state
-      globalAuthBloc.add(AstrologerSignInRequested(
-        Supabase.instance.client.auth.currentUser?.email ?? '',
-        '', // Re-auth not needed — we just update the state
-      ));
-
-      // Navigate to astrologer dashboard
-      if (mounted) {
-        context.go('/astrologer-home');
+      // Update online presence.
+      try {
+        await PresenceService().setPresence(
+          firebaseUid: firebaseUid,
+          astrologerId: astrologerId,
+          isOnline: true,
+        );
+      } catch (e, stackTrace) {
+        debugPrint('[Onboarding] Presence error: $e');
+        debugPrint('[Onboarding] Presence stack: $stackTrace');
       }
-    } catch (e) {
-      debugPrint('[Onboarding] Error: $e');
+
+      // Synchronize astrologers to Firestore.
+      try {
+        await FirestoreSyncHelper.syncAstrologersToFirestore();
+      } catch (e) {
+        debugPrint('[Onboarding] Firestore sync error: $e');
+      }
+
+      if (!mounted) return;
+
+      // Refresh authentication status after the profile is saved.
+      globalAuthBloc.add(CheckAuthStatus());
+
+      // Navigate to the astrologer dashboard.
+      context.go('/astrologer-home');
+    } catch (e, stackTrace) {
+      debugPrint('[Onboarding] ERROR: $e');
+      debugPrint('[Onboarding] STACK TRACE: $stackTrace');
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('An error occurred during onboarding. Please try again.')),
+          SnackBar(
+            content: Text('Onboarding failed: $e'),
+            duration: const Duration(seconds: 10),
+          ),
         );
       }
     } finally {
-      if (mounted) setState(() => _isSubmitting = false);
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
     }
   }
 }

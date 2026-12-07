@@ -328,8 +328,11 @@ class _EditProfilePageState extends State<EditProfilePage> {
 
   @override
   Widget build(BuildContext context) {
-    bool needsVerification =
-        !_isPhoneVerified && _phoneController.text.trim().isNotEmpty;
+    final trimmedPhone = _phoneController.text.trim();
+    bool needsVerification = _isPhoneLogin &&
+        !_isPhoneVerified &&
+        trimmedPhone.isNotEmpty &&
+        trimmedPhone != '+91';
     bool isEmailEditable =
         _emailController.text.isEmpty ||
         (_emailController.text.contains('@gmail.com') &&

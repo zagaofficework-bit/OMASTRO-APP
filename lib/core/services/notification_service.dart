@@ -11,12 +11,15 @@ import '../../features/auth/bloc/auth_bloc.dart';
 import '../../features/auth/bloc/auth_state.dart';
 import '../../features/call/widgets/incoming_call_listener.dart';
 import '../../app/route.dart';
+import '../../firebase_options.dart';
 
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
-    await Firebase.initializeApp();
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
   } catch (e) {
     debugPrint('[FCM] Firebase background init error: $e');
   }
@@ -39,18 +42,26 @@ class NotificationService {
     if (_isInitialized) return;
 
     // 1. Request FCM permissions
-    await _messaging.requestPermission(
-      alert: true,
-      badge: true,
-      sound: true,
-    );
+    try {
+      await _messaging.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+    } catch (e) {
+      debugPrint('[NotificationService] FCM permission request warning: $e');
+    }
 
     // 2. Set foreground presentation options (alert, badge, sound)
-    await _messaging.setForegroundNotificationPresentationOptions(
-      alert: true,
-      badge: true,
-      sound: true,
-    );
+    try {
+      await _messaging.setForegroundNotificationPresentationOptions(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+    } catch (e) {
+      debugPrint('[NotificationService] Foreground options warning: $e');
+    }
 
     // 3. Local Notifications setup
     const AndroidInitializationSettings androidSettings =
@@ -98,10 +109,11 @@ class NotificationService {
     await androidImplementation?.createNotificationChannel(callChannel);
     await androidImplementation?.createNotificationChannel(chatChannel);
 
-    await _notificationsPlugin
-        .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>()
-        ?.requestNotificationsPermission();
+    try {
+      await androidImplementation?.requestNotificationsPermission();
+    } catch (e) {
+      debugPrint('[NotificationService] Android notifications permission warning: $e');
+    }
 
     // 5. Listen for foreground messages
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
@@ -109,7 +121,7 @@ class NotificationService {
       final notification = message.notification;
       if (notification != null && !kIsWeb) {
         showChatNotification(
-          title: notification.title ?? 'OmAstro Notification',
+          title: notification.title ?? 'Rudra Cosmos Notification',
           body: notification.body ?? '',
           payload: jsonEncode(message.data),
         );

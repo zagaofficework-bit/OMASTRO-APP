@@ -17,12 +17,12 @@ class HomeActionButtons extends StatelessWidget {
       _ActionButton(
         icon: Icons.chat_bubble_outline,
         label: 'Chat with Astrologer',
-        onTap: () => context.go('/hub-list/:category'),
+        onTap: () => context.go('/hub-list'),
       ),
       _ActionButton(
         icon: Icons.call_outlined,
         label: 'Call with Astrologer',
-        onTap: () => context.go('/hub-list/:category'),
+        onTap: () => context.go('/hub-list'),
       ),
     ];
 

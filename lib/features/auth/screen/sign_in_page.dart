@@ -51,9 +51,9 @@ class _SignInPageState extends State<SignInPage> {
       bloc: globalAuthBloc,
       listener: (context, state) {
         if (state is AuthError) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(state.message)),
-          );
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(SnackBar(content: Text(state.message)));
         } else if (state is PhoneOtpSentState) {
           _showOtpDialog(context, state.verificationId);
         }
@@ -175,7 +175,7 @@ class _SignInPageState extends State<SignInPage> {
                       children: [
                         TextSpan(text: 'Welcome to \n'),
                         TextSpan(
-                          text: 'Om Astro',
+                          text: 'Rudra Cosmos',
                           style: TextStyle(
                             color: Color(0xFFD4AF37),
                             fontFamily: 'PlayfairDisplay',
@@ -373,8 +373,13 @@ class _SignInPageState extends State<SignInPage> {
             child: ElevatedButton(
               onPressed: () {
                 if (!_userFormKey.currentState!.validate()) return;
-                String phone = _phoneController.text.trim();
+                String phone = _phoneController.text
+                    .trim()
+                    .replaceAll(RegExp(r'[\s\-\(\)]'), '');
                 if (!phone.startsWith('+')) {
+                  if (phone.length == 11 && phone.startsWith('0')) {
+                    phone = phone.substring(1);
+                  }
                   phone = '+91$phone'; // Default to Indian country code
                 }
                 globalAuthBloc.add(SendPhoneOtpRequested(phone));
@@ -726,7 +731,7 @@ class _SignInPageState extends State<SignInPage> {
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (context) {
+      builder: (dialogContext) {
         return AlertDialog(
           title: const Text('Enter OTP'),
           content: TextField(
@@ -739,15 +744,21 @@ class _SignInPageState extends State<SignInPage> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => Navigator.pop(dialogContext),
               child: const Text('Cancel'),
             ),
             ElevatedButton(
               onPressed: () {
                 final otp = otpController.text.trim();
                 if (otp.length == 6) {
-                  Navigator.pop(context);
+                  Navigator.pop(dialogContext);
                   globalAuthBloc.add(VerifyPhoneOtpRequested(verificationId, otp));
+                } else {
+                  ScaffoldMessenger.of(context)
+                    ..hideCurrentSnackBar()
+                    ..showSnackBar(
+                      const SnackBar(content: Text('Please enter the 6-digit OTP code.')),
+                    );
                 }
               },
               child: const Text('Verify'),
@@ -755,6 +766,6 @@ class _SignInPageState extends State<SignInPage> {
           ],
         );
       },
-    );
+    ).whenComplete(otpController.dispose);
   }
 }

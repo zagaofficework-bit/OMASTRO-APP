@@ -1,0 +1,98 @@
+{
+  "project_info": {
+    "project_number": "1079922206392",
+    "project_id": "omastro-d1588",
+    "storage_bucket": "omastro-d1588.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1079922206392:android:8f3e52424355981f44764d",
+        "android_client_info": {
+          "package_name": "com.rudra.cosmos"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1079922206392-6ni2f84n6sud81ii7bi2qhlghjqog9m2.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.rudra.cosmos",
+            "certificate_hash": "058f8daaca813854627121264a32d47d36e066db"
+          }
+        },
+        {
+          "client_id": "1079922206392-rnmouma0ectavpbn33f44m3uc31ulqkr.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.rudra.cosmos",
+            "certificate_hash": "4bc1877280cc27021cb76a7fcb296c415768cfee"
+          }
+        },
+        {
+          "client_id": "1079922206392-2sc6vielsol8895dbibs01qc8cbsobij.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA27lJMeQ_oTpJquQaJoFC9J7mIRB0KJAI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1079922206392-2sc6vielsol8895dbibs01qc8cbsobij.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "1079922206392-t8pvg8cap66l4eboh7oltmndjrs1e8h2.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.rudra.cosmos"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1079922206392:android:a7cca53186c1c83844764d",
+        "android_client_info": {
+          "package_name": "com.zagasoft.rudracosmos"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1079922206392-2sc6vielsol8895dbibs01qc8cbsobij.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA27lJMeQ_oTpJquQaJoFC9J7mIRB0KJAI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1079922206392-2sc6vielsol8895dbibs01qc8cbsobij.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "1079922206392-t8pvg8cap66l4eboh7oltmndjrs1e8h2.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.rudra.cosmos"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -80,8 +80,10 @@ class AstrologerDashboardProfilePage extends StatelessWidget {
                       child: CircleAvatar(
                         radius: 40,
                         backgroundColor: const Color(0xFFFDF6EC),
-                        backgroundImage: state.avatarUrl != null ? NetworkImage(state.avatarUrl!) : null,
-                        child: state.avatarUrl == null
+                        backgroundImage: (state.avatarUrl != null && state.avatarUrl!.isNotEmpty)
+                            ? NetworkImage(state.avatarUrl!)
+                            : null,
+                        child: (state.avatarUrl == null || state.avatarUrl!.isEmpty)
                             ? Text(
                                 state.name.isNotEmpty ? state.name[0].toUpperCase() : '?',
                                 style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: accentGold),
@@ -212,7 +214,9 @@ class AstrologerDashboardProfilePage extends StatelessWidget {
                       );
                     }
                     globalAuthBloc.add(SignOutRequested());
-                    context.go('/login');
+                    if (context.mounted) {
+                      context.go('/login');
+                    }
                   },
                   icon: const Icon(Icons.logout, size: 18),
                   label: const Text('Sign Out', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),

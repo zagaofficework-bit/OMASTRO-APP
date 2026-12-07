@@ -51,12 +51,11 @@ class FirebaseChatRepository {
     } else {
       // Called from ChatRoomPage: userUid is Client, otherUid is Astrologer
       clientUid = userUid;
-      astroUid = _devFirebaseUidMap[astrologerName] ??
-          ((astrologerFirebaseUid != null &&
-                  astrologerFirebaseUid.isNotEmpty &&
-                  astrologerFirebaseUid != userUid)
-              ? astrologerFirebaseUid
-              : _astroUid(astrologerId));
+      astroUid = (astrologerFirebaseUid != null &&
+              astrologerFirebaseUid.isNotEmpty &&
+              astrologerFirebaseUid != userUid)
+          ? astrologerFirebaseUid
+          : (_devFirebaseUidMap[astrologerName] ?? _astroUid(astrologerId));
       clientName = userName;
       astroName = astrologerName;
       clientAvatar = userAvatar ?? '';

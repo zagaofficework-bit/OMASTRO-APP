@@ -209,12 +209,12 @@ class _AstrologerEditProfilePageState extends State<AstrologerEditProfilePage> {
                       child: CircleAvatar(
                         radius: 54,
                         backgroundColor: const Color(0xFFFDF6EC),
-                        backgroundImage: _avatarUrl != null
+                        backgroundImage: (_avatarUrl != null && _avatarUrl!.isNotEmpty)
                             ? NetworkImage(_avatarUrl!)
                             : null,
                         child: _isUploading
                             ? const CircularProgressIndicator(color: accentGold)
-                            : (_avatarUrl == null
+                            : ((_avatarUrl == null || _avatarUrl!.isEmpty)
                                   ? const Icon(
                                       Icons.person,
                                       size: 54,

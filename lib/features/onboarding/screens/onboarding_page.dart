@@ -120,7 +120,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                         text: const TextSpan(
                           children: [
                             TextSpan(
-                              text: 'Om ',
+                              text: 'Rudra ',
                               style: TextStyle(
                                 fontFamily: 'PlayfairDisplay',
                                 fontSize: 18,
@@ -129,7 +129,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                               ),
                             ),
                             TextSpan(
-                              text: 'Astro',
+                              text: 'Cosmos',
                               style: TextStyle(
                                 fontFamily: 'PlayfairDisplay',
                                 fontSize: 18,

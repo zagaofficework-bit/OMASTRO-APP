@@ -67,7 +67,7 @@ class SupportPage extends StatelessWidget {
                     child: _SupportOptionCard(
                       icon: Icons.mail_outline_rounded,
                       title: 'Email Us',
-                      subtitle: 'support@omastro.com',
+                      subtitle: 'support@rudracosmos.com',
                       onTap: () {},
                     ),
                   ),

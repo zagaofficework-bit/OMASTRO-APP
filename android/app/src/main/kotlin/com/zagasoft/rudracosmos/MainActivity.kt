@@ -1,4 +1,4 @@
-package com.rudra.cosmos
+package com.zagasoft.rudracosmos
 
 import io.flutter.embedding.android.FlutterActivity
 

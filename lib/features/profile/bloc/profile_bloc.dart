@@ -39,7 +39,18 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
     on<LoadProfileEvent>((event, emit) async {
       try {
         final user = _supabase.auth.currentUser;
-        if (user == null) return;
+        if (user == null) {
+          emit(const ProfileLoaded(
+            name: '',
+            email: '',
+            dob: '',
+            gender: '',
+            phone: '',
+            birthPlace: '',
+            birthTime: '',
+          ));
+          return;
+        }
         
         final userId = user.id;
         final response = await _supabase.from('profiles').select().eq('id', userId).maybeSingle();
@@ -148,7 +159,8 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
           
           await Supabase.instance.client
               .from('profiles')
-              .update({
+              .upsert({
+            'id': user.id,
             'full_name': event.name,
             'email': event.email,
             'date_of_birth': event.dob,
@@ -158,7 +170,7 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
             'birth_place': event.birthPlace,
             'birth_time': event.birthTime,
             'updated_at': DateTime.now().toIso8601String(),
-          }).eq('id', user.id);
+          }, onConflict: 'id');
         } catch (e) {
           debugPrint("Error updating profile: $e");
         }

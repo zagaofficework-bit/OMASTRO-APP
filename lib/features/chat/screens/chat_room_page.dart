@@ -1582,7 +1582,7 @@ Future<void> _downloadImageDirect(BuildContext context, String url) async {
       if (!await dir.exists()) {
         await dir.create(recursive: true);
       }
-      final name = 'OmAstro_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      final name = 'RudraCosmos_${DateTime.now().millisecondsSinceEpoch}.jpg';
       savePath = '${dir.path}/$name';
     } else {
       // iOS fallback: open in browser

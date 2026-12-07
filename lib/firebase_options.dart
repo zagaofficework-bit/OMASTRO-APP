@@ -41,37 +41,32 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'AIzaSyDkGt3cm94SVtTW7_raEwfmpvwdUR-tU5E',
-    appId: '1:24968482924:web:4e49dc39d76fadd7d3c849',
-    messagingSenderId: '24968482924',
-    projectId: 'omastro-42ea9',
-    authDomain: 'omastro-42ea9.firebaseapp.com',
-    databaseURL: 'https://omastro-42ea9-default-rtdb.firebaseio.com',
-    storageBucket: 'omastro-42ea9.firebasestorage.app',
-    measurementId: 'G-EXVPVC2BHZ',
+    apiKey: 'AIzaSyA4NNq4kciELH1dL1p39oamikOzpR_2r4k',
+    appId: '1:1079922206392:web:0233213ff5e8a9b444764d',
+    messagingSenderId: '1079922206392',
+    projectId: 'omastro-d1588',
+    authDomain: 'omastro-d1588.firebaseapp.com',
+    storageBucket: 'omastro-d1588.firebasestorage.app',
+    measurementId: 'G-T1LWXDQS1F',
   );
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyABys7lFHDfQ5eCs5rh9wZeXhM3KzZCHdM',
-    appId: '1:24968482924:android:ed18a3ec6fd16423d3c849',
-    messagingSenderId: '24968482924',
-    projectId: 'omastro-42ea9',
-    databaseURL: 'https://omastro-42ea9-default-rtdb.firebaseio.com',
-    storageBucket: 'omastro-42ea9.firebasestorage.app',
+    apiKey: 'AIzaSyA27lJMeQ_oTpJquQaJoFC9J7mIRB0KJAI',
+    appId: '1:1079922206392:android:a7cca53186c1c83844764d',
+    messagingSenderId: '1079922206392',
+    projectId: 'omastro-d1588',
+    storageBucket: 'omastro-d1588.firebasestorage.app',
   );
-
   static const FirebaseOptions ios = FirebaseOptions(
-    apiKey: 'AIzaSyBsrtL1w1KhW-L5vL3JRfzlzEIR3q3cSrs',
-    appId: '1:24968482924:ios:71cdfd4f3d41d96ed3c849',
-    messagingSenderId: '24968482924',
-    projectId: 'omastro-42ea9',
-    databaseURL: 'https://omastro-42ea9-default-rtdb.firebaseio.com',
-    storageBucket: 'omastro-42ea9.firebasestorage.app',
-    iosClientId:
-        '24968482924-o5nbvf6ig2438a65q8vc91e4q2fas2ae.apps.googleusercontent.com',
+    apiKey: 'AIzaSyDFbSMag1sAV0rXcWG9CBLmRMnydeqaLMk',
+    appId: '1:1079922206392:ios:8f8859e73266db8e44764d',
+    messagingSenderId: '1079922206392',
+    projectId: 'omastro-d1588',
+    storageBucket: 'omastro-d1588.firebasestorage.app',
+    androidClientId: '1079922206392-6ni2f84n6sud81ii7bi2qhlghjqog9m2.apps.googleusercontent.com',
+    iosClientId: '1079922206392-t8pvg8cap66l4eboh7oltmndjrs1e8h2.apps.googleusercontent.com',
     iosBundleId: 'com.rudra.cosmos',
   );
-
   static const FirebaseOptions macos = FirebaseOptions(
     apiKey: 'AIzaSyBsrtL1w1KhW-L5vL3JRfzlzEIR3q3cSrs',
     appId: '1:24968482924:ios:71cdfd4f3d41d96ed3c849',

@@ -14,11 +14,33 @@ import 'package:zego_uikit_signaling_plugin/zego_uikit_signaling_plugin.dart';
 import 'package:omastro/app/route.dart';
 
 class AuthBloc extends Bloc<AuthEvent, AuthState> {
+  static bool _googleSignInInitialized = false;
+  static Future<void>? _googleSignInInitFuture;
+
+  /// Ensures [google_sign_in.GoogleSignIn] is initialized exactly once.
+  static Future<void> ensureGoogleSignInInitialized() async {
+    if (_googleSignInInitialized) return;
+    _googleSignInInitFuture ??= () async {
+      try {
+        if (!dotenv.isInitialized) {
+          await dotenv.load(fileName: '.env');
+        }
+        final webClientId = dotenv.env['GOOGLE_WEB_CLIENT_ID'];
+        await google_sign_in.GoogleSignIn.instance.initialize(
+          clientId: kIsWeb ? webClientId : null,
+          serverClientId: webClientId,
+        );
+        _googleSignInInitialized = true;
+      } catch (e) {
+        _googleSignInInitFuture = null;
+        rethrow;
+      }
+    }();
+    return _googleSignInInitFuture!;
+  }
+
   AuthBloc() : super(AuthLoading()) {
     on<CheckAuthStatus>(_onCheckAuthStatus);
-
-    // Trigger session status check on start
-    add(CheckAuthStatus());
 
     on<SignInRequested>((event, emit) {
       emit(Authenticated());
@@ -36,7 +58,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         await google_sign_in.GoogleSignIn.instance.signOut();
         await firebase.FirebaseAuth.instance.signOut();
         await supabase.Supabase.instance.client.auth.signOut();
-        
+
         ZegoUIKitPrebuiltCallInvitationService().uninit();
       } catch (_) {}
       emit(Unauthenticated());
@@ -47,32 +69,39 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     CheckAuthStatus event,
     Emitter<AuthState> emit,
   ) async {
-    final currentUser = firebase.FirebaseAuth.instance.currentUser;
-    if (currentUser == null) {
-      emit(Unauthenticated());
-      return;
-    }
-
+    firebase.User? currentUser;
     try {
+      currentUser = firebase.FirebaseAuth.instance.currentUser;
+      if (currentUser == null) {
+        emit(Unauthenticated());
+        return;
+      }
+
       final client = supabase.Supabase.instance.client;
       var res = await client
           .from('astrologers')
-          .select('id, name, chat_rate, call_rate, video_rate, bio, firebase_uid')
+          .select(
+            'id, name, chat_rate, call_rate, video_rate, bio, firebase_uid',
+          )
           .eq('firebase_uid', currentUser.uid)
           .maybeSingle();
 
-      if (res == null && currentUser.email != null && currentUser.email!.isNotEmpty) {
+      if (res == null &&
+          currentUser.email != null &&
+          currentUser.email!.isNotEmpty) {
         try {
           final profile = await client
               .from('profiles')
               .select('id')
-              .eq('email', currentUser.email!)
+              .ilike('email', currentUser.email!)
               .maybeSingle();
 
           if (profile != null) {
             res = await client
                 .from('astrologers')
-                .select('id, name, chat_rate, call_rate, video_rate, bio, firebase_uid')
+                .select(
+                  'id, name, chat_rate, call_rate, video_rate, bio, firebase_uid',
+                )
                 .eq('id', profile['id'])
                 .maybeSingle();
 
@@ -97,45 +126,100 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         _initZego(currentUser);
 
         if (bio.isEmpty && chatRate <= 0 && callRate <= 0 && videoRate <= 0) {
-          emit(AstrologerOnboardingRequired(
-            astrologerId: res['id'].toString(),
-            firebaseUid: currentUser.uid,
-            name: res['name']?.toString() ?? '',
-          ));
+          emit(
+            AstrologerOnboardingRequired(
+              astrologerId: res['id'].toString(),
+              firebaseUid: currentUser.uid,
+              name: res['name']?.toString() ?? '',
+            ),
+          );
         } else {
-          emit(AuthenticatedAsAstrologer(
-            astrologerId: res['id'].toString(),
-            firebaseUid: currentUser.uid,
-            name: res['name']?.toString() ?? '',
-          ));
+          emit(
+            AuthenticatedAsAstrologer(
+              astrologerId: res['id'].toString(),
+              firebaseUid: currentUser.uid,
+              name: res['name']?.toString() ?? '',
+            ),
+          );
         }
       } else {
+        await _ensureSupabaseSessionForPhoneUser(currentUser);
+        if (client.auth.currentUser == null &&
+            client.auth.currentSession != null) {
+          try {
+            await client.auth.refreshSession();
+          } catch (_) {}
+        }
+        if (client.auth.currentUser == null &&
+            (currentUser.phoneNumber == null ||
+                currentUser.phoneNumber!.isEmpty)) {
+          try {
+            await firebase.FirebaseAuth.instance.signOut();
+            await google_sign_in.GoogleSignIn.instance.signOut();
+          } catch (_) {}
+          emit(Unauthenticated());
+          return;
+        }
         _initZego(currentUser);
         emit(Authenticated());
       }
     } catch (e) {
       debugPrint('[AuthBloc] CheckAuthStatus error: $e');
-      _initZego(currentUser);
+      final user = currentUser;
+      if (user == null) {
+        emit(
+          AuthError('Unable to check sign-in status: ${_formatAuthError(e)}'),
+        );
+        return;
+      }
+
+      await _ensureSupabaseSessionForPhoneUser(user);
+      if (supabase.Supabase.instance.client.auth.currentUser == null &&
+          (user.phoneNumber == null || user.phoneNumber!.isEmpty)) {
+        emit(Unauthenticated());
+        return;
+      }
+      _initZego(user);
       emit(Authenticated());
     }
   }
 
   void _initZego(firebase.User user) {
-    ZegoUIKitPrebuiltCallInvitationService().setNavigatorKey(rootNavigatorKey);
-    ZegoUIKitPrebuiltCallInvitationService().init(
-      appID: int.parse(dotenv.env['ZEGO_APP_ID']!),
-      appSign: dotenv.env['ZEGO_APP_SIGN']!,
-      userID: user.uid,
-      userName: user.displayName ?? 'User',
-      plugins: [ZegoUIKitSignalingPlugin()],
-      requireConfig: (ZegoCallInvitationData data) {
-        final config = (data.type == ZegoCallType.videoCall)
-            ? ZegoUIKitPrebuiltCallConfig.oneOnOneVideoCall()
-            : ZegoUIKitPrebuiltCallConfig.oneOnOneVoiceCall();
-        
-        return config;
-      },
-    );
+    try {
+      final appIdRaw = dotenv.env['ZEGO_APP_ID'];
+      final appSign = dotenv.env['ZEGO_APP_SIGN'];
+      final appId = appIdRaw != null ? int.tryParse(appIdRaw) : null;
+      if (appId == null || appSign == null || appSign.isEmpty) {
+        debugPrint(
+          '[AuthBloc] Skipping Zego init: missing ZEGO_APP_ID/ZEGO_APP_SIGN',
+        );
+        return;
+      }
+      final displayName = user.displayName?.trim();
+      final userName = (displayName != null && displayName.isNotEmpty)
+          ? displayName
+          : (user.phoneNumber?.isNotEmpty == true ? user.phoneNumber! : 'User');
+
+      ZegoUIKitPrebuiltCallInvitationService().setNavigatorKey(
+        rootNavigatorKey,
+      );
+      ZegoUIKitPrebuiltCallInvitationService().init(
+        appID: appId,
+        appSign: appSign,
+        userID: user.uid,
+        userName: userName,
+        plugins: [ZegoUIKitSignalingPlugin()],
+        requireConfig: (ZegoCallInvitationData data) {
+          final config = (data.type == ZegoCallType.videoCall)
+              ? ZegoUIKitPrebuiltCallConfig.oneOnOneVideoCall()
+              : ZegoUIKitPrebuiltCallConfig.oneOnOneVoiceCall();
+
+          return config;
+        },
+      );
+    } catch (e) {
+      debugPrint('[AuthBloc] Zego init warning: $e');
+    }
   }
 
   Future<void> _onGoogleSignInRequested(
@@ -144,25 +228,29 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   ) async {
     emit(AuthLoading());
     try {
-      // 1. Trigger Google Sign In
-      await google_sign_in.GoogleSignIn.instance.initialize(
-        serverClientId: dotenv.env['GOOGLE_WEB_CLIENT_ID'],
-      );
-      final google_sign_in.GoogleSignInAccount googleUser = await google_sign_in.GoogleSignIn.instance.authenticate();
-      
-      if (googleUser == null) {
-        // User canceled the sign-in flow
-        emit(Unauthenticated());
-        return;
-      }
+      await ensureGoogleSignInInitialized();
+
+      final google_sign_in.GoogleSignInAccount googleUser = await google_sign_in
+          .GoogleSignIn
+          .instance
+          .authenticate();
 
       // 2. Obtain auth details from the request
-      final google_sign_in.GoogleSignInAuthentication googleAuth = googleUser.authentication;
+      final google_sign_in.GoogleSignInAuthentication googleAuth =
+          googleUser.authentication;
       final idToken = googleAuth.idToken;
-      
-      final authClient = googleUser.authorizationClient;
-      final authData = await authClient.authorizationForScopes(['email', 'profile']);
-      final accessToken = authData?.accessToken;
+
+      String? accessToken;
+      try {
+        final authClient = googleUser.authorizationClient;
+        final authData = await authClient.authorizationForScopes([
+          'email',
+          'profile',
+        ]);
+        accessToken = authData?.accessToken;
+      } catch (scopeErr) {
+        debugPrint('[AuthBloc] Google scope authorization warning: $scopeErr');
+      }
 
       if (idToken == null) {
         emit(const AuthError('Missing Google ID Token'));
@@ -174,14 +262,29 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         accessToken: accessToken,
         idToken: idToken,
       );
-      await firebase.FirebaseAuth.instance.signInWithCredential(credential);
+      final userCred = await firebase.FirebaseAuth.instance
+          .signInWithCredential(credential);
+      final firebaseUser = userCred.user;
+      if (firebaseUser == null) {
+        emit(const AuthError('Firebase sign-in returned no user.'));
+        return;
+      }
 
       // 4. Authenticate with Supabase
-      await supabase.Supabase.instance.client.auth.signInWithIdToken(
-        provider: supabase.OAuthProvider.google,
-        idToken: idToken,
-        accessToken: accessToken,
-      );
+      try {
+        await supabase.Supabase.instance.client.auth.signInWithIdToken(
+          provider: supabase.OAuthProvider.google,
+          idToken: idToken,
+          accessToken: accessToken,
+        );
+      } catch (supaErr) {
+        // Keep Firebase and Supabase sessions consistent so user isn't half-signed-in
+        try {
+          await firebase.FirebaseAuth.instance.signOut();
+          await google_sign_in.GoogleSignIn.instance.signOut();
+        } catch (_) {}
+        rethrow;
+      }
 
       // 5. Sync Google User Details to public.profiles table
       final supabaseUser = supabase.Supabase.instance.client.auth.currentUser;
@@ -195,46 +298,67 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
 
           if (profile == null) {
             // Create profile with details fetched from Google Sign-In
-            await supabase.Supabase.instance.client.from('profiles').insert({
+            await supabase.Supabase.instance.client.from('profiles').upsert({
               'id': supabaseUser.id,
               'full_name': googleUser.displayName ?? '',
               'email': googleUser.email,
               'avatar_url': googleUser.photoUrl ?? '',
               'created_at': DateTime.now().toIso8601String(),
               'updated_at': DateTime.now().toIso8601String(),
-            });
+            }, onConflict: 'id');
           } else {
             // Update profile with details from Google only if they are missing/empty in DB
             final Map<String, dynamic> updates = {};
-            if ((profile['full_name'] == null || profile['full_name'].toString().isEmpty) && googleUser.displayName != null) {
+            if ((profile['full_name'] == null ||
+                    profile['full_name'].toString().isEmpty) &&
+                googleUser.displayName != null) {
               updates['full_name'] = googleUser.displayName;
             }
-            if (profile['email'] == null || profile['email'].toString().isEmpty) {
+            if (profile['email'] == null ||
+                profile['email'].toString().isEmpty) {
               updates['email'] = googleUser.email;
             }
-            if ((profile['avatar_url'] == null || profile['avatar_url'].toString().isEmpty) && googleUser.photoUrl != null) {
+            if ((profile['avatar_url'] == null ||
+                    profile['avatar_url'].toString().isEmpty) &&
+                googleUser.photoUrl != null) {
               updates['avatar_url'] = googleUser.photoUrl;
             }
-            
+
             if (updates.isNotEmpty) {
               updates['updated_at'] = DateTime.now().toIso8601String();
-              await supabase.Supabase.instance.client.from('profiles').update(updates).eq('id', supabaseUser.id);
+              await supabase.Supabase.instance.client
+                  .from('profiles')
+                  .update(updates)
+                  .eq('id', supabaseUser.id);
             }
           }
         } catch (dbError) {
-          print("Error syncing Google profile to Supabase: $dbError");
+          debugPrint('Error syncing Google profile to Supabase: $dbError');
         }
       }
 
-      _initZego(firebase.FirebaseAuth.instance.currentUser!);
+      _initZego(firebaseUser);
       emit(Authenticated());
+    } on google_sign_in.GoogleSignInException catch (e) {
+      if (e.code == google_sign_in.GoogleSignInExceptionCode.canceled ||
+          e.code == google_sign_in.GoogleSignInExceptionCode.interrupted) {
+        emit(Unauthenticated());
+      } else {
+        emit(AuthError(_formatAuthError(e)));
+      }
     } catch (e) {
       emit(AuthError(_formatAuthError(e)));
     }
   }
 
-  String _generateDeterministicPassword(String phoneNumber) {
-    final salt = dotenv.env['PHONE_AUTH_SECRET_SALT'] ?? 'default_omastro_salt_9191';
+  String _generateDeterministicPassword(
+    String phoneNumber, {
+    String? saltOverride,
+  }) {
+    final salt =
+        saltOverride ??
+        dotenv.env['PHONE_AUTH_SECRET_SALT'] ??
+        'default_omastro_salt_9191';
     final bytes = utf8.encode(phoneNumber + salt);
     final digest = sha256.convert(bytes);
     return digest.toString();
@@ -246,25 +370,52 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   ) async {
     emit(AuthLoading());
     final completer = Completer<AuthState>();
+    var codeSent = false;
 
     try {
       await firebase.FirebaseAuth.instance.verifyPhoneNumber(
         phoneNumber: event.phoneNumber,
         verificationCompleted: (firebase.PhoneAuthCredential credential) async {
-          // Automatic resolution (e.g. on Android)
-          // We can't easily emit here because the original event handler might have finished,
-          // but we can just let it timeout or user can press verify manually.
+          if (codeSent) return;
+          try {
+            await _completePhoneSignIn(credential);
+            if (!completer.isCompleted) {
+              completer.complete(Authenticated());
+            }
+          } catch (e) {
+            if (!completer.isCompleted) {
+              completer.complete(
+                AuthError('Verification failed: ${_formatAuthError(e)}'),
+              );
+            }
+          }
         },
         verificationFailed: (firebase.FirebaseAuthException e) {
-          if (!completer.isCompleted) completer.complete(AuthError(e.message ?? 'Phone verification failed'));
+          if (!completer.isCompleted) {
+            completer.complete(
+              AuthError(e.message ?? 'Phone verification failed'),
+            );
+          }
         },
         codeSent: (String verificationId, int? resendToken) {
-          if (!completer.isCompleted) completer.complete(PhoneOtpSentState(verificationId));
+          codeSent = true;
+          if (!completer.isCompleted) {
+            completer.complete(PhoneOtpSentState(verificationId));
+          }
         },
-        codeAutoRetrievalTimeout: (String verificationId) {},
+        codeAutoRetrievalTimeout: (String verificationId) {
+          if (!completer.isCompleted) {
+            completer.complete(PhoneOtpSentState(verificationId));
+          }
+        },
       );
 
-      final state = await completer.future;
+      final state = await completer.future.timeout(
+        const Duration(seconds: 45),
+        onTimeout: () => const AuthError(
+          'OTP request timed out. Please check your connection and try again.',
+        ),
+      );
       emit(state);
     } catch (e) {
       emit(AuthError('Failed to send OTP: ${_formatAuthError(e)}'));
@@ -277,72 +428,197 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   ) async {
     emit(AuthLoading());
     try {
-      // 1. Verify with Firebase
       final credential = firebase.PhoneAuthProvider.credential(
         verificationId: event.verificationId,
         smsCode: event.otp,
       );
-      final userCredential = await firebase.FirebaseAuth.instance.signInWithCredential(credential);
-      final user = userCredential.user;
-      if (user == null) throw Exception('Firebase user is null');
-
-      // 2. Authenticate with Supabase deterministically
-      final dummyEmail = 'phone_${user.phoneNumber?.replaceAll('+', '') ?? 'unknown'}@gmail.com';
-      final password = _generateDeterministicPassword(user.phoneNumber ?? 'unknown');
-
-      try {
-        await supabase.Supabase.instance.client.auth.signInWithPassword(
-          email: dummyEmail,
-          password: password,
-        );
-      } on supabase.AuthException catch (e) {
-        if (e.message.contains('Invalid login credentials') || e.statusCode == 400) {
-          // User doesn't exist, sign them up
-          await supabase.Supabase.instance.client.auth.signUp(
-            email: dummyEmail,
-            password: password,
-          );
-        } else {
-          rethrow;
-        }
-      }
-
-      // 3. Sync/create client profile in Supabase profiles table
-      final supabaseUser = supabase.Supabase.instance.client.auth.currentUser;
-      if (supabaseUser != null) {
-        try {
-          final profile = await supabase.Supabase.instance.client
-              .from('profiles')
-              .select()
-              .eq('id', supabaseUser.id)
-              .maybeSingle();
-
-          if (profile == null) {
-            final phoneNum = user.phoneNumber ?? '';
-            final displayName = user.displayName ?? (phoneNum.isNotEmpty ? 'User $phoneNum' : 'User');
-            await supabase.Supabase.instance.client.from('profiles').insert({
-              'id': supabaseUser.id,
-              'full_name': displayName,
-              'email': dummyEmail,
-              'avatar_url': user.photoURL ?? '',
-              'phone': phoneNum,
-              'created_at': DateTime.now().toIso8601String(),
-              'updated_at': DateTime.now().toIso8601String(),
-            });
-          }
-        } catch (e) {
-          debugPrint('[AuthBloc] Error auto-creating phone OTP profile: $e');
-        }
-      }
-
-      _initZego(user);
+      await _completePhoneSignIn(credential);
       emit(Authenticated());
     } catch (e) {
       emit(AuthError('Verification failed: ${_formatAuthError(e)}'));
     }
   }
 
-  // ── Astrologer Authentication ──
+  Future<void> _ensureSupabaseSessionForPhoneUser(firebase.User user) async {
+    final phoneNum = user.phoneNumber;
+    if (phoneNum == null || phoneNum.isEmpty) return;
+    if (supabase.Supabase.instance.client.auth.currentUser != null) return;
+    try {
+      await _signInOrUpSupabasePhone(user);
+    } catch (e) {
+      debugPrint('[AuthBloc] Warning restoring Supabase phone session: $e');
+    }
+  }
+
+  Future<void> _signInOrUpSupabasePhone(firebase.User user) async {
+    final phoneKey = user.phoneNumber ?? 'unknown';
+    final dummyEmail = 'phone_${phoneKey.replaceAll('+', '')}@gmail.com';
+    final password = _generateDeterministicPassword(phoneKey);
+
+    try {
+      await supabase.Supabase.instance.client.auth.signInWithPassword(
+        email: dummyEmail,
+        password: password,
+      );
+    } on supabase.AuthException catch (e) {
+      final msgLower = e.message.toLowerCase();
+      final isInvalidCreds =
+          msgLower.contains('invalid login credentials') ||
+          e.code == 'invalid_credentials' ||
+          e.statusCode == '400';
+      if (isInvalidCreds) {
+        try {
+          await supabase.Supabase.instance.client.auth.signUp(
+            email: dummyEmail,
+            password: password,
+          );
+        } on supabase.AuthException catch (signUpErr) {
+          final signUpMsg = signUpErr.message.toLowerCase();
+          if (signUpMsg.contains('already registered') ||
+              signUpErr.code == 'user_already_exists') {
+            final legacyPassword = _generateDeterministicPassword(
+              phoneKey,
+              saltOverride: 'default_omastro_salt_9191',
+            );
+            await supabase.Supabase.instance.client.auth.signInWithPassword(
+              email: dummyEmail,
+              password: legacyPassword,
+            );
+          } else {
+            rethrow;
+          }
+        }
+      } else {
+        rethrow;
+      }
+    }
+  }
+
+  Future<void> _completePhoneSignIn(
+    firebase.PhoneAuthCredential credential,
+  ) async {
+    final userCredential = await firebase.FirebaseAuth.instance
+        .signInWithCredential(credential);
+    final user = userCredential.user;
+    if (user == null) throw Exception('Firebase user is null');
+
+    final dummyEmail =
+        'phone_${user.phoneNumber?.replaceAll('+', '') ?? 'unknown'}@gmail.com';
+    await _signInOrUpSupabasePhone(user);
+
+    final supabaseUser = supabase.Supabase.instance.client.auth.currentUser;
+    if (supabaseUser != null) {
+      try {
+        final profile = await supabase.Supabase.instance.client
+            .from('profiles')
+            .select()
+            .eq('id', supabaseUser.id)
+            .maybeSingle();
+
+        final phoneNum = user.phoneNumber ?? '';
+        if (profile == null) {
+          final displayName =
+              user.displayName ??
+              (phoneNum.isNotEmpty ? 'User $phoneNum' : 'User');
+          await supabase.Supabase.instance.client.from('profiles').upsert({
+            'id': supabaseUser.id,
+            'full_name': displayName,
+            'email': dummyEmail,
+            'avatar_url': user.photoURL ?? '',
+            'phone': phoneNum,
+            'created_at': DateTime.now().toIso8601String(),
+            'updated_at': DateTime.now().toIso8601String(),
+          }, onConflict: 'id');
+        } else if ((profile['phone'] == null ||
+                profile['phone'].toString().isEmpty) &&
+            phoneNum.isNotEmpty) {
+          await supabase.Supabase.instance.client
+              .from('profiles')
+              .update({
+                'phone': phoneNum,
+                'updated_at': DateTime.now().toIso8601String(),
+              })
+              .eq('id', supabaseUser.id);
+        }
+      } catch (e) {
+        debugPrint('[AuthBloc] Error auto-creating phone OTP profile: $e');
+      }
+    }
+
+    _initZego(user);
+  }
+
+  // Ensures the single Supabase client is authenticated as the same email
+  // that has just been verified by Firebase. Never reuse another user's session.
+  Future<supabase.User> _ensureAstrologerSupabaseSession({
+    required String email,
+    required String password,
+  }) async {
+    final client = supabase.Supabase.instance.client;
+    final normalizedEmail = email.trim().toLowerCase();
+    final activeUser = client.auth.currentUser;
+
+    if (activeUser != null &&
+        (activeUser.email ?? '').trim().toLowerCase() == normalizedEmail) {
+      return activeUser;
+    }
+
+    // A Supabase client has one active session. Clear a session belonging to
+    // another app account before authenticating this astrologer.
+    if (activeUser != null) {
+      await client.auth.signOut();
+    }
+
+    try {
+      final response = await client.auth.signInWithPassword(
+        email: normalizedEmail,
+        password: password,
+      );
+      final user = response.user ?? client.auth.currentUser;
+      if (user == null) {
+        throw Exception('Supabase sign-in completed without a user session.');
+      }
+      return user;
+    } on supabase.AuthException catch (signInError) {
+      final message = signInError.message.toLowerCase();
+      final invalidCredentials =
+          signInError.code == 'invalid_credentials' ||
+          message.contains('invalid login credentials') ||
+          message.contains('user not found');
+      if (!invalidCredentials) rethrow;
+    }
+
+    // Firebase has already verified this email/password pair. Provision the
+    // matching Supabase identity if it does not exist yet.
+    try {
+      final response = await client.auth.signUp(
+        email: normalizedEmail,
+        password: password,
+      );
+      final user = response.user;
+      final session = response.session;
+      if (user == null || session == null) {
+        throw Exception(
+          'Supabase requires email confirmation before this account can finish setup. '
+          'Confirm the email, then sign in again.',
+        );
+      }
+      return user;
+    } on supabase.AuthException catch (signUpError) {
+      final message = signUpError.message.toLowerCase();
+      if (signUpError.code == 'user_already_exists' ||
+          message.contains('already registered') ||
+          message.contains('already exists')) {
+        throw Exception(
+          'This email already has a Supabase account with a different password. '
+          'Use the matching password or reset that account password.',
+        );
+      }
+      rethrow;
+    }
+  }
+
+  // â”€â”€ Astrologer Authentication â”€â”€
 
   Future<void> _onAstrologerSignIn(
     AstrologerSignInRequested event,
@@ -350,37 +626,67 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   ) async {
     emit(AuthLoading());
     try {
-      // 1. Sign in with Firebase (email/password)
-      final firebaseCred = await firebase.FirebaseAuth.instance
-          .signInWithEmailAndPassword(email: event.email, password: event.password);
-      final firebaseUser = firebaseCred.user;
-      if (firebaseUser == null) throw Exception('Firebase sign-in returned null user');
+      final email = event.email.trim();
+      final password = event.password;
 
-      debugPrint('[AuthBloc] Astrologer Firebase sign-in success: ${firebaseUser.uid}');
-
-      // 2. Sign in with Supabase (mirror account) - wrapped in try/catch to avoid 500 trigger blocking
+      // 1. Sign in with Firebase (email/password), with migration fallback if account exists in Supabase
+      firebase.User? firebaseUser;
       try {
-        await supabase.Supabase.instance.client.auth.signInWithPassword(
-          email: event.email,
-          password: event.password,
-        );
-      } catch (e) {
-        debugPrint('[AuthBloc] Supabase Auth sign-in warning (proceeding with Firebase): $e');
+        final firebaseCred = await firebase.FirebaseAuth.instance
+            .signInWithEmailAndPassword(email: email, password: password);
+        firebaseUser = firebaseCred.user;
+      } on firebase.FirebaseAuthException catch (fbErr) {
+        final canMigrateFromSupabase =
+            fbErr.code == 'user-not-found' ||
+            fbErr.code == 'invalid-credential' ||
+            fbErr.code == 'INVALID_LOGIN_CREDENTIALS';
+        if (!canMigrateFromSupabase) rethrow;
+
+        // Verify credentials against Supabase before provisioning Firebase user in new project
+        final supaClient = supabase.Supabase.instance.client;
         try {
-          await supabase.Supabase.instance.client.auth.signUp(
-            email: event.email,
-            password: event.password,
+          await supaClient.auth.signInWithPassword(
+            email: email,
+            password: password,
           );
-        } catch (signUpErr) {
-          debugPrint('[AuthBloc] Supabase Auth sign-up warning: $signUpErr');
+        } catch (_) {
+          rethrow;
+        }
+
+        // Only auto-provision Firebase account if email already belongs to a profile/astrologer in Supabase
+        final existingAstro = await supaClient
+            .from('profiles')
+            .select('id, full_name')
+            .ilike('email', email)
+            .maybeSingle();
+        if (existingAstro == null) rethrow;
+
+        final createdCred = await firebase.FirebaseAuth.instance
+            .createUserWithEmailAndPassword(email: email, password: password);
+        firebaseUser = createdCred.user;
+        final fullName = existingAstro['full_name']?.toString() ?? '';
+        if (firebaseUser != null && fullName.isNotEmpty) {
+          await firebaseUser.updateDisplayName(fullName);
         }
       }
+
+      if (firebaseUser == null) {
+        throw Exception('Firebase sign-in returned null user');
+      }
+
+      debugPrint(
+        '[AuthBloc] Astrologer Firebase sign-in success: ${firebaseUser.uid}',
+      );
+
+      // 2. Establish a matching Supabase session. Do not continue with a
+      // stale session belonging to a different User/Astrologer account.
+      await _ensureAstrologerSupabaseSession(email: email, password: password);
 
       // 3. Look up astrologer profile in Supabase
       final astrologerRow = await _findOrCreateAstrologerRow(
         firebaseUid: firebaseUser.uid,
-        name: firebaseUser.displayName ?? event.email.split('@').first,
-        email: event.email,
+        name: firebaseUser.displayName ?? email.split('@').first,
+        email: email,
       );
 
       _initZego(firebaseUser);
@@ -392,17 +698,21 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       final bio = astrologerRow['bio']?.toString() ?? '';
 
       if (bio.isEmpty && chatRate <= 0 && callRate <= 0 && videoRate <= 0) {
-        emit(AstrologerOnboardingRequired(
-          astrologerId: astrologerRow['id'].toString(),
-          firebaseUid: firebaseUser.uid,
-          name: astrologerRow['name']?.toString() ?? '',
-        ));
+        emit(
+          AstrologerOnboardingRequired(
+            astrologerId: astrologerRow['id'].toString(),
+            firebaseUid: firebaseUser.uid,
+            name: astrologerRow['name']?.toString() ?? '',
+          ),
+        );
       } else {
-        emit(AuthenticatedAsAstrologer(
-          astrologerId: astrologerRow['id'].toString(),
-          firebaseUid: firebaseUser.uid,
-          name: astrologerRow['name']?.toString() ?? '',
-        ));
+        emit(
+          AuthenticatedAsAstrologer(
+            astrologerId: astrologerRow['id'].toString(),
+            firebaseUid: firebaseUser.uid,
+            name: astrologerRow['name']?.toString() ?? '',
+          ),
+        );
       }
     } catch (e) {
       debugPrint('[AuthBloc] Astrologer sign-in error: $e');
@@ -415,46 +725,82 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     Emitter<AuthState> emit,
   ) async {
     emit(AuthLoading());
+
+    var authStage = 'Starting registration';
+
     try {
-      // 1. Create Firebase auth account
-      final firebaseCred = await firebase.FirebaseAuth.instance
-          .createUserWithEmailAndPassword(email: event.email, password: event.password);
-      final firebaseUser = firebaseCred.user;
-      if (firebaseUser == null) throw Exception('Firebase sign-up returned null user');
-      await firebaseUser.updateDisplayName(event.name);
+      final email = event.email.trim();
+      final password = event.password;
+      final name = event.name.trim();
 
-      debugPrint('[AuthBloc] Astrologer Firebase sign-up success: ${firebaseUser.uid}');
+      if (email.isEmpty || password.isEmpty || name.isEmpty) {
+        throw Exception('Name, email and password are required.');
+      }
 
-      // 2. Create Supabase auth account
+      // Create the Firebase identity, or sign in if this is a retry after a
+      // previous partial registration. Never delete a valid Firebase account
+      // just because the Supabase/database step failed.
+      firebase.User? firebaseUser;
+
+      authStage = 'Firebase account creation';
+
       try {
-        await supabase.Supabase.instance.client.auth.signUp(
-          email: event.email,
-          password: event.password,
-        );
-      } catch (e) {
-        debugPrint('[AuthBloc] Supabase Auth sign-up warning: $e');
+        final credential = await firebase.FirebaseAuth.instance
+            .createUserWithEmailAndPassword(email: email, password: password);
+        firebaseUser = credential.user;
+      } on firebase.FirebaseAuthException catch (error) {
+        if (error.code != 'email-already-in-use') rethrow;
+
+        authStage = 'Firebase existing account sign-in';
+
+        final credential = await firebase.FirebaseAuth.instance
+            .signInWithEmailAndPassword(email: email, password: password);
+        firebaseUser = credential.user;
       }
 
-      final supabaseUser = supabase.Supabase.instance.client.auth.currentUser;
-      if (supabaseUser == null) {
-        throw Exception('Supabase sign-up returned null user');
+      if (firebaseUser == null) {
+        throw Exception('Firebase returned no user.');
       }
 
-      // Ensure the profile row exists first to satisfy foreign key constraint
+      if ((firebaseUser.displayName ?? '').trim().isEmpty) {
+        await firebaseUser.updateDisplayName(name);
+        await firebaseUser.reload();
+        firebaseUser =
+            firebase.FirebaseAuth.instance.currentUser ?? firebaseUser;
+      }
+
+      debugPrint(
+        '[AuthBloc] Astrologer Firebase identity ready: ${firebaseUser.uid}',
+      );
+
+      // The Supabase UUID is the PK/FK for profiles and astrologers. The
+      // Firebase UID belongs only in astrologers.firebase_uid.
+      authStage = 'Supabase authentication';
+
+      final supabaseUser = await _ensureAstrologerSupabaseSession(
+        email: email,
+        password: password,
+      );
+
+      final now = DateTime.now().toIso8601String();
+
+      authStage = 'Supabase profile creation';
+
       await supabase.Supabase.instance.client.from('profiles').upsert({
         'id': supabaseUser.id,
-        'full_name': event.name,
-        'email': event.email,
-        'created_at': DateTime.now().toIso8601String(),
-        'updated_at': DateTime.now().toIso8601String(),
-      });
+        'full_name': name,
+        'email': email,
+        'created_at': now,
+        'updated_at': now,
+      }, onConflict: 'id');
 
-      // 3. Insert astrologer row with matching ID
+      authStage = 'Astrologer database creation';
+
       final inserted = await supabase.Supabase.instance.client
           .from('astrologers')
-          .insert({
+          .upsert({
             'id': supabaseUser.id,
-            'name': event.name,
+            'name': name,
             'firebase_uid': firebaseUser.uid,
             'bio': '',
             'experience_years': 0,
@@ -465,20 +811,29 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
             'chat_rate': 0,
             'call_rate': 0,
             'video_rate': 0,
-          })
+            'updated_at': now,
+          }, onConflict: 'id')
           .select()
           .single();
 
       _initZego(firebaseUser);
 
-      emit(AstrologerOnboardingRequired(
-        astrologerId: inserted['id'].toString(),
-        firebaseUid: firebaseUser.uid,
-        name: event.name,
-      ));
+      emit(
+        AstrologerOnboardingRequired(
+          astrologerId: inserted['id'].toString(),
+          firebaseUid: firebaseUser.uid,
+          name: name,
+        ),
+      );
     } catch (e) {
-      debugPrint('[AuthBloc] Astrologer sign-up error: $e');
-      emit(AuthError('Astrologer sign-up failed: ${_formatAuthError(e)}'));
+      debugPrint('[AuthBloc] Registration failed at: $authStage');
+      debugPrint('[AuthBloc] Actual error: $e');
+
+      emit(
+        AuthError(
+          'Astrologer sign-up failed at $authStage: ${_formatAuthError(e)}',
+        ),
+      );
     }
   }
 
@@ -500,15 +855,17 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     if (existing != null) return existing;
 
     // 2. Try to find existing row by email (lookup profiles table first, since astrologers has no email column)
+    String? existingProfileId;
     if (email != null && email.isNotEmpty) {
       try {
         final profile = await client
             .from('profiles')
             .select('id')
-            .eq('email', email)
+            .ilike('email', email)
             .maybeSingle();
 
         if (profile != null) {
+          existingProfileId = profile['id']?.toString();
           existing = await client
               .from('astrologers')
               .select()
@@ -531,27 +888,28 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       }
     }
 
-    // 3. Not found - create a new row
-    debugPrint('[AuthBloc] No astrologer row found for firebase_uid=$firebaseUid, creating...');
+    // 3. Not found - create a new row using a valid UUID (never a Firebase UID)
+    debugPrint(
+      '[AuthBloc] No astrologer row found for firebase_uid=$firebaseUid, creating...',
+    );
     final currentSupaUser = client.auth.currentUser;
-    final rowId = currentSupaUser?.id ?? firebaseUid;
+    final rowId = currentSupaUser?.id ?? existingProfileId;
+    if (rowId == null || rowId.isEmpty) {
+      throw Exception('Unable to resolve Supabase profile ID for astrologer.');
+    }
 
     // Ensure profiles entry exists to satisfy foreign key fk_astrologers_profile_id
-    try {
-      await client.from('profiles').upsert({
-        'id': rowId,
-        'full_name': name,
-        if (email != null && email.isNotEmpty) 'email': email,
-        'created_at': DateTime.now().toIso8601String(),
-        'updated_at': DateTime.now().toIso8601String(),
-      });
-    } catch (profileErr) {
-      debugPrint('[AuthBloc] Error upserting profile for new astrologer: $profileErr');
-    }
+    await client.from('profiles').upsert({
+      'id': rowId,
+      'full_name': name,
+      if (email != null && email.isNotEmpty) 'email': email,
+      'created_at': DateTime.now().toIso8601String(),
+      'updated_at': DateTime.now().toIso8601String(),
+    }, onConflict: 'id');
 
     final inserted = await client
         .from('astrologers')
-        .insert({
+        .upsert({
           'id': rowId,
           'name': name,
           'firebase_uid': firebaseUid,
@@ -564,7 +922,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
           'chat_rate': 0,
           'call_rate': 0,
           'video_rate': 0,
-        })
+        }, onConflict: 'id')
         .select()
         .single();
 
@@ -573,30 +931,63 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
 
   String _formatAuthError(Object error) {
     final errorStr = error.toString();
-    if (errorStr.contains('invalid-email') || errorStr.contains('badly formatted')) {
+    if (errorStr.contains('invalid-email') ||
+        errorStr.contains('badly formatted')) {
       return 'Invalid email address. Please make sure there are no spaces or invalid characters.';
-    } else if (errorStr.contains('email-already-in-use') || errorStr.contains('23505')) {
+    } else if (errorStr.contains('email-already-in-use') ||
+        errorStr.contains('23505')) {
       return 'An account with this email already exists. Please sign in instead.';
     } else if (errorStr.contains('weak-password')) {
       return 'Password is too weak. Please use at least 6 characters.';
-    } else if (errorStr.contains('wrong-password') || errorStr.contains('invalid-credential') || errorStr.contains('Invalid login credentials')) {
+    } else if (errorStr.contains('wrong-password') ||
+        errorStr.contains('invalid-credential') ||
+        errorStr.contains('Invalid login credentials')) {
       return 'Incorrect email or password. Please try again.';
     } else if (errorStr.contains('user-not-found')) {
       return 'No account found with this email. Please sign up.';
-    } else if (errorStr.contains('network-request-failed') || errorStr.contains('SocketException') || errorStr.contains('Network') || errorStr.contains('Connection timed out') || errorStr.contains('host-lookup')) {
+    } else if (errorStr.contains('network-request-failed') ||
+        errorStr.contains('SocketException') ||
+        errorStr.contains('Network') ||
+        errorStr.contains('Connection timed out') ||
+        errorStr.contains('host-lookup')) {
       return 'Network connection error. Please check your internet connection.';
-    } else if (errorStr.contains('16') || errorStr.contains('reauth failed') || errorStr.contains('DEVELOPER_ERROR')) {
+    } else if (errorStr.contains('ApiException: 16') ||
+        errorStr.contains('status code: 16') ||
+        errorStr.contains('reauth failed') ||
+        errorStr.contains('DEVELOPER_ERROR')) {
       return 'Account verification failed. Please check your network or account settings.';
-    } else if (errorStr.contains('canceled') || errorStr.contains('cancelled')) {
+    } else if (error is google_sign_in.GoogleSignInException) {
+      if (error.code ==
+              google_sign_in
+                  .GoogleSignInExceptionCode
+                  .clientConfigurationError ||
+          error.code ==
+              google_sign_in
+                  .GoogleSignInExceptionCode
+                  .providerConfigurationError) {
+        return 'Google Sign-In configuration error. Please check app settings.';
+      }
+      if (error.code ==
+          google_sign_in.GoogleSignInExceptionCode.uiUnavailable) {
+        return 'Google Sign-In UI is currently unavailable. Please try again.';
+      }
+      return error.description ?? 'Google Sign-In failed. Please try again.';
+    } else if (errorStr.contains('canceled') ||
+        errorStr.contains('cancelled')) {
       return 'Sign-in was cancelled.';
-    } else if (errorStr.contains('PostgrestException') || errorStr.contains('foreign key constraint')) {
+    } else if (errorStr.contains('Unacceptable audience')) {
+      return 'Google Sign-In client ID mismatch with backend. Please contact support.';
+    } else if (errorStr.contains('PostgrestException') ||
+        errorStr.contains('foreign key constraint')) {
       return 'Database synchronization error. Please contact support or try again later.';
     }
-    
+
     if (error is firebase.FirebaseAuthException) {
       return error.message ?? errorStr;
     }
-    return errorStr.replaceFirst('Exception: ', '').replaceFirst('Exception', '');
+    return errorStr
+        .replaceFirst('Exception: ', '')
+        .replaceFirst('Exception', '');
   }
 }
 

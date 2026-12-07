@@ -165,7 +165,7 @@ class _HomePageState extends State<HomePage> {
                                       ),
                                       SizedBox(width: 6),
                                       Text(
-                                        'WELCOME TO OMASTRO',
+                                        'WELCOME TO RUDRA COSMOS',
                                         style: TextStyle(
                                           color: Color(0xFFB45309),
                                           fontWeight: FontWeight.w800,

@@ -110,19 +110,33 @@ class _AstrologerShellState extends State<AstrologerShell> {
 
     final currentIndex = calculateIndex();
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      extendBody: false,
-      body: Column(
-        children: [
-          if (_isOffline) _buildOfflineBanner(),
-          // Top bar with online toggle
-          _buildAstrologerTopBar(context),
-          Expanded(child: widget.child),
-        ],
-      ),
-      bottomNavigationBar: SafeArea(
-        child: _buildAstrologerBottomNavigation(context, currentIndex),
+    return BlocListener<AuthBloc, AuthState>(
+      bloc: globalAuthBloc,
+      listenWhen: (prev, curr) =>
+          curr is AuthenticatedAsAstrologer &&
+          (prev is! AuthenticatedAsAstrologer || prev.astrologerId != curr.astrologerId),
+      listener: (context, authState) {
+        if (authState is AuthenticatedAsAstrologer) {
+          context.read<AstrologerDashboardBloc>().add(LoadAstrologerDashboard(
+            astrologerId: authState.astrologerId,
+            firebaseUid: authState.firebaseUid,
+          ));
+        }
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        extendBody: false,
+        body: Column(
+          children: [
+            if (_isOffline) _buildOfflineBanner(),
+            // Top bar with online toggle
+            _buildAstrologerTopBar(context),
+            Expanded(child: widget.child),
+          ],
+        ),
+        bottomNavigationBar: SafeArea(
+          child: _buildAstrologerBottomNavigation(context, currentIndex),
+        ),
       ),
     );
   }

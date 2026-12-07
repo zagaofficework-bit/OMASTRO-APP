@@ -35,7 +35,7 @@ class _AstrologerProfilePageState extends State<AstrologerProfilePage> {
   void initState() {
     super.initState();
     astrologerId = widget.astrologerData['id'] ?? '';
-    _isOnlineFromPresence = widget.astrologerData['is_online'] == true || widget.astrologerData['is_online'].toString() == 'true';
+    _isOnlineFromPresence = widget.astrologerData['is_online'] == 'true';
     _listenPresence();
     _loadSupabaseData();
     if (astrologerId.isNotEmpty) {
@@ -154,9 +154,10 @@ class _AstrologerProfilePageState extends State<AstrologerProfilePage> {
           },
         );
       } else if (result == 'call') {
-        final bool isOnline = widget.astrologerData['is_online'] == true ||
+        final bool isAstroOnline = _isOnlineFromPresence ||
+            widget.astrologerData['is_online'] == 'true' ||
             _supabaseAstroData?['is_online'] == true;
-        if (!isOnline) {
+        if (!isAstroOnline) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('$name is currently offline.')),
           );
@@ -172,9 +173,10 @@ class _AstrologerProfilePageState extends State<AstrologerProfilePage> {
           },
         );
       } else if (result == 'video') {
-        final bool isOnline = widget.astrologerData['is_online'] == true ||
+        final bool isAstroOnline = _isOnlineFromPresence ||
+            widget.astrologerData['is_online'] == 'true' ||
             _supabaseAstroData?['is_online'] == true;
-        if (!isOnline) {
+        if (!isAstroOnline) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('$name is currently offline.')),
           );

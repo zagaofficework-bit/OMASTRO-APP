@@ -11,7 +11,10 @@ class WalletBloc extends Bloc<WalletEvent, WalletState> {
   WalletBloc() : super(const WalletBalanceUpdated(0.00)) {
     on<LoadWallet>((event, emit) async {
       final walletUserId = _walletUserId();
-      if (walletUserId == null) return;
+      if (walletUserId == null) {
+        emit(const WalletBalanceUpdated(0.00));
+        return;
+      }
 
       if (state is WalletBalanceUpdated) {
         emit(
